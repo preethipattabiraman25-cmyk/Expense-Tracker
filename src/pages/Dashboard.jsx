@@ -2,19 +2,14 @@ import { useState,useEffect } from "react";
 import SummaryCard from "../components/SummaryCard";
 import TransactionItem from "../components/TransactionItem";
 import AddTransactionForm from "../components/AddTransactionForm";
-import transactionsData from "../data/transactions";
+import PieChart from"../charts/PieChart";
 
 function Dashboard() {
-  const [transactions, setTransactions] = useState(() => {
-    const savedTransactions = localStorage.getItem("transactions");
-
-  return savedTransactions
-    ? JSON.parse(savedTransactions)
-    : transactionsData;
-});
-
+ const[transactions,setTransactions]=useState([]);
+ const[loading,setLoading]=useState(true);
 const[search,setSearch]=useState("");
 const[filter,setFilter]=useState("All");
+const[editingTransaction,setEditingTransaction]=useState(null);
 const income = transactions
   .filter((transaction) => transaction.type === "Income")
   .reduce((total, transaction) => total + transaction.amount, 0);
@@ -36,19 +31,82 @@ const filteredTransactions = transactions.filter((transaction) => {
 });
 
 useEffect(() => {
-  localStorage.setItem(
-    "transactions",
-    JSON.stringify(transactions)
-  );
-}, [transactions]);
-  const addTransaction = (newTransaction) => {
-    setTransactions([...transactions, newTransaction]);
-  };
-  const deleteTransaction = (id) => {
-  setTransactions(
-    transactions.filter((transaction) => transaction.id !== id)
-  );
+  fetch("http://localhost:5000/api/transactions")
+    .then((response) => response.json())
+    .then((data) => {
+      setTimeout(() => {
+        setTransactions(data);
+        setLoading(false);
+      }, 1000);
+    })
+    .catch((error) => {
+      console.error("Error loading transactions:", error);
+      setLoading(false);
+    });
+}, []);
+  const addTransaction = async (newTransaction) => {
+  try {
+    const response = await fetch("http://localhost:5000/api/transactions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(newTransaction),
+    });
+
+    const data = await response.json();
+
+    setTransactions([...transactions, data]);
+  } catch (error) {
+    console.error("Error adding transaction:", error);
+  }
 };
+const deleteTransaction = async (id) => {
+  try {
+    await fetch(`http://localhost:5000/api/transactions/${id}`, {
+      method: "DELETE",
+    });
+
+    setTransactions(
+      transactions.filter((transaction) => transaction.id !== id)
+    );
+  } catch (error) {
+    console.error("Error deleting transaction:", error);
+  }
+};
+const updateTransaction = async (updatedTransaction) => {
+  try {
+    await fetch(
+      `http://localhost:5000/api/transactions/${updatedTransaction.id}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(updatedTransaction),
+      }
+    );
+
+    setTransactions(
+      transactions.map((transaction) =>
+        transaction.id === updatedTransaction.id
+          ? updatedTransaction
+          : transaction
+      )
+    );
+
+    setEditingTransaction(null);
+  } catch (error) {
+    console.error("Error updating transaction:", error);
+  }
+};
+const editTransaction = (transaction) => {
+  setEditingTransaction(transaction);
+};
+
+if (loading){
+  return<h2>Loading...</h2>;
+}
 
   return (
     <div className="dashboard">
@@ -56,10 +114,15 @@ useEffect(() => {
 
       <div className="cards">
        <SummaryCard title="💰 Balance" amount={`₹${balance}`} />
-<SummaryCard title="🟢 Income" amount={`₹${income}`} />
-<SummaryCard title="🔴 Expense" amount={`₹${expense}`} />
+      <SummaryCard title="🟢 Income" amount={`₹${income}`} />
+      <SummaryCard title="🔴 Expense" amount={`₹${expense}`} />
       </div>
+      <h2>Expense Analysis</h2>
 
+<PieChart
+  income={income}
+  expense={expense}
+/>
       <h2>Recent Transactions</h2>
       <input
   type="text"
@@ -76,19 +139,34 @@ useEffect(() => {
   <option value="Expense">Expense</option>
 </select>
 
-      <div className="transactions">
-        {filteredTransactions.map((transaction) => (
-          <TransactionItem
-            key={transaction.id}
-            id={transaction.id}
-            title={transaction.title}
-            amount={transaction.amount}
-            deleteTransaction={deleteTransaction}
-          />
-        ))}
-      </div>
+    <div className="transactions">
+  {filteredTransactions.length === 0 ? (
+    <div className="empty-state">
+      <h2>📭 No Transactions Yet</h2>
+      <p>Add your first transaction to get started.</p>
+    </div>
+  ) : (
+    filteredTransactions.map((transaction) => (
+      <TransactionItem
+        key={transaction.id}
+        id={transaction.id}
+        title={transaction.title}
+        amount={transaction.amount}
+        type={transaction.type}
+        transaction={transaction}
+        deleteTransaction={deleteTransaction}
+        editTransaction={editTransaction}
+      />
+    ))
+  )}
+</div>
 
-      <AddTransactionForm addTransaction={addTransaction} />
+      <AddTransactionForm  
+         addTransaction={addTransaction}
+         updateTransaction={updateTransaction}
+         editingTransaction={editingTransaction}
+         />
+
     </div>
   );
 }

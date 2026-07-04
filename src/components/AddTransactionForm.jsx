@@ -1,27 +1,43 @@
-import { useState } from "react";
+import { useState , useEffect } from "react";
 
-function AddTransactionForm({ addTransaction }) {
+function AddTransactionForm({ 
+  addTransaction,
+  updateTransaction,
+  editingTransaction,
+ }) {
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
+  useEffect(() => {
+  if (editingTransaction) {
+    setTitle(editingTransaction.title);
+    setAmount(editingTransaction.amount);
+  }
+}, [editingTransaction]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    console.log("Button clicked)");
+   ;
 
     if (title.trim() === "" || amount.trim() === "") {
       alert("Please fill all fields");
       return;
     }
-
-    const newTransaction = {
-      id: Date.now(),
-      title: title,
+if (editingTransaction) {
+    updateTransaction({
+      ...editingTransaction,
+      title,
       amount: Number(amount),
-    };
-
-    addTransaction(newTransaction);
-
+    });
+  } else {
+    addTransaction({
+      id: Date.now(),
+      title,
+      amount: Number(amount),
+      type: "Expense", // Change if you already have a type dropdown
+    });
+  }
+   
     setTitle("");
     setAmount("");
   };
@@ -43,8 +59,12 @@ function AddTransactionForm({ addTransaction }) {
         value={amount}
         onChange={(e) => setAmount(e.target.value)}
       />
-
-      <button type="submit">Add Transaction</button>
+    <button type="submit">
+      {editingTransaction
+      ? "Update Transaction"
+       : "Add Transaction"}
+    </button>
+      
     </form>
   );
 }
